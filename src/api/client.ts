@@ -1,5 +1,5 @@
-import { isApiErrorBody, isGraph, isTenantList } from './types.ts';
-import type { Graph, Organization, Tenant, TenantList } from './types.ts';
+import { isApiErrorBody, isGraph, isTenant, isTenantList } from './types.ts';
+import type { Graph, Organization, Tenant, TenantCreate, TenantList } from './types.ts';
 
 // Строки путей в обратных кавычках сверяет scripts/check-contracts.sh с OpenAPI.
 export const apiPaths = {
@@ -118,6 +118,34 @@ export function getTenant(
   configuredBase?: string,
 ): Promise<Tenant> {
   return getJson<Tenant>(apiPaths.tenant, request, configuredBase, { tenantId });
+}
+
+export async function createTenant(
+  body: TenantCreate,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<Tenant> {
+  const response = await request(buildApiUrl(apiPaths.tenants, configuredBase), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch {
+    throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
+  }
+  if (!isTenant(parsed)) {
+    throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
+  }
+  return parsed;
 }
 
 export function listTenants(request?: RequestFn, configuredBase?: string): Promise<TenantList> {

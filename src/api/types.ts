@@ -15,6 +15,11 @@ export type Tenant = {
   deploy_token_set: boolean;
 };
 
+export type TenantCreate = {
+  name: string;
+  deploy_token?: string;
+};
+
 export type TenantList = {
   items: Tenant[];
 };

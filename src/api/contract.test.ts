@@ -44,6 +44,34 @@ describe('примеры OpenAPI', () => {
     expect(isOrganization(example)).toBe(true);
   });
 
+  it('пример созданного тенанта проходит тип Tenant', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/tenants',
+      'post',
+      'responses',
+      '201',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isTenant(example)).toBe(true);
+  });
+
+  it('схема TenantCreate требует только имя', () => {
+    const required = dig(loadSpec(), ['components', 'schemas', 'TenantCreate', 'required']);
+    expect(required).toEqual(['name']);
+    const token = dig(loadSpec(), [
+      'components',
+      'schemas',
+      'TenantCreate',
+      'properties',
+      'deploy_token',
+      'type',
+    ]);
+    expect(token).toBe('string');
+  });
+
   it('пример тенанта из списка проходит тип Tenant', () => {
     const example = dig(loadSpec(), [
       'paths',
