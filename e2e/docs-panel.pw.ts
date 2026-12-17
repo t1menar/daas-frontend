@@ -58,7 +58,7 @@ function watchPage(page: Page) {
   return pageErrors;
 }
 
-async function mockDocs(page: Page) {
+async function mockDocs(page: Page, sectionBody = body) {
   await page.route('**/api/v1/tenants**', async (route) => {
     await route.fulfill({
       status: 200,
@@ -151,7 +151,7 @@ async function mockDocs(page: Page) {
           slug: 'overview',
           title: 'Обзор сервиса',
           position: 0,
-          body_md: body,
+          body_md: sectionBody,
           body_hash: 'abc',
           commit_sha: sha,
           source_refs: [{ path: 'README.md', start_line: 1, end_line: 12 }],
@@ -259,5 +259,65 @@ test('AC-FRONTEND-029: протухший Last-Event-ID обновляет гр�
   expect(eventIds[0]).toBe('15');
   expect(eventIds.filter((id) => id === '15')).toEqual(['15']);
   await expect(page.getByRole('status')).toHaveText('Граф пуст');
+  expect(pageErrors).toEqual([]);
+});
+
+test('AC-FRONTEND-012: битая диаграмма не роняет панель документации', async ({ page }) => {
+  const pageErrors = watchPage(page);
+  const section = [
+    '```mermaid',
+    'graph TD',
+    '  Касса-->Оплата',
+    '```',
+    '',
+    'Текст рядом с диаграммой.',
+    '',
+    '```mermaid',
+    'graph LR',
+    '  Склад-->Витрина',
+    '```',
+    '',
+    '```mermaid',
+    'graph TD',
+    '  A -->',
+    '```',
+    '',
+    'Абзац после битой диаграммы.',
+  ].join('\n');
+  await mockDocs(page, section);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.getByText('checkout', { exact: true }).click();
+
+  const diagrams = page.getByRole('figure', { name: 'Диаграмма' });
+  await expect(diagrams).toHaveCount(2);
+  await expect(diagrams.nth(0).locator('svg')).toBeVisible();
+  await expect(diagrams.nth(0)).toContainText('Касса');
+  await expect(diagrams.nth(0)).toContainText('Оплата');
+  await expect(diagrams.nth(1)).toContainText('Склад');
+  await expect(diagrams.nth(1)).toContainText('Витрина');
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('Синтаксис диаграммы не разобран, строка 2');
+  await expect(alert).toContainText('A -->');
+  await expect(page.getByText('Текст рядом с диаграммой.')).toBeVisible();
+  await expect(page.getByText('Абзац после битой диаграммы.')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('desktop.png'), fullPage: true });
+
+  await page.getByRole('tab', { name: 'Обзор' }).click();
+  await expect(page.getByText('Оформление заказа')).toBeVisible();
+  await page.getByRole('tab', { name: 'Документация' }).click();
+  await expect(page.getByText('Абзац после битой диаграммы.')).toBeVisible();
+  await expect(page.getByRole('figure', { name: 'Диаграмма' })).toHaveCount(2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panelBox = await page.locator('.service-panel').boundingBox();
+  const svgBox = await diagrams.nth(0).locator('svg').boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(svgBox).not.toBeNull();
+  if (panelBox && svgBox) {
+    expect(svgBox.width).toBeGreaterThan(0);
+    expect(svgBox.x + svgBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+  }
+  await page.screenshot({ path: test.info().outputPath('mobile.png'), fullPage: true });
   expect(pageErrors).toEqual([]);
 });

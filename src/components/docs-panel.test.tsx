@@ -265,6 +265,42 @@ describe('NodePanel', () => {
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
+  it('AC-FRONTEND-012: битая диаграмма не роняет панель и оставляет соседний текст', async () => {
+    const section = [
+      '```mermaid',
+      'graph TD',
+      '  Касса-->Оплата',
+      '```',
+      '',
+      'Текст рядом с диаграммой.',
+      '',
+      '```mermaid',
+      'graph TD',
+      '  A -->',
+      '```',
+      '',
+      'Абзац после битой диаграммы.',
+    ].join('\n');
+    const user = userEvent.setup();
+    render(<NodePanel serviceId={serviceId} label="checkout" request={requestFor(section)} />);
+    const diagram = await screen.findByRole('figure', { name: 'Диаграмма' });
+    expect(diagram.querySelector('svg')).not.toBeNull();
+    expect(diagram.textContent).toContain('Касса');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Синтаксис диаграммы не разобран, строка 2');
+    expect(alert.textContent).toContain('A -->');
+    expect(screen.getByText('Текст рядом с диаграммой.')).toBeTruthy();
+    expect(screen.getByText('Абзац после битой диаграммы.')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Документация' })).toBeTruthy();
+
+    await user.click(screen.getByRole('tab', { name: 'Обзор' }));
+    expect(await screen.findByText('Оформление заказа')).toBeTruthy();
+
+    await user.click(screen.getByRole('tab', { name: 'Документация' }));
+    expect(await screen.findByText('Абзац после битой диаграммы.')).toBeTruthy();
+    expect(screen.getByRole('figure', { name: 'Диаграмма' })).toBeTruthy();
+  });
+
   it('ошибка API видна в табе документации', async () => {
     const request: RequestFn = (url) => {
       const path = url.split('?')[0] ?? url;
