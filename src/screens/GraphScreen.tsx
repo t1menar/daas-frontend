@@ -1,12 +1,12 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { ReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ApiError, getGraph } from '../api/client.ts';
+import { ApiError, getGraph, type RequestFn } from '../api/client.ts';
 import type { Graph } from '../api/types.ts';
 import { NodePanel } from '../components/NodePanel.tsx';
 import { toFlowEdges, type FlowEdge } from '../graph/edges.ts';
 import { layoutGraph, type PlacedNode } from '../graph/layout.ts';
-import { readTenantId } from '../lib/tenant.ts';
+import { readTenantId, tenantChangeEventName } from '../lib/tenant.ts';
 
 type FlowNode = {
   id: string;
@@ -39,14 +39,6 @@ class GraphBoundary extends Component<BoundaryProps, BoundaryState> {
 
 const emptyFlow: FlowState = { nodes: [], edges: [] };
 
-function readStoredTenant(): string | null {
-  try {
-    return readTenantId(window.localStorage);
-  } catch {
-    return null;
-  }
-}
-
 async function placeGraph(graph: Graph): Promise<FlowState> {
   let positions: PlacedNode[];
   try {
@@ -71,13 +63,43 @@ async function placeGraph(graph: Graph): Promise<FlowState> {
   };
 }
 
-export function GraphScreen() {
+type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+type GraphScreenProps = {
+  request?: RequestFn;
+  storage?: StorageLike;
+};
+
+function readStoredTenant(storage: StorageLike): string | null {
+  try {
+    return readTenantId(storage);
+  } catch {
+    return null;
+  }
+}
+
+export function GraphScreen({
+  request = fetch,
+  storage = window.localStorage,
+}: GraphScreenProps = {}) {
+  const [tenantId, setTenantId] = useState<string | null>(() => readStoredTenant(storage));
   const [message, setMessage] = useState('Граф загружается');
   const [flow, setFlow] = useState<FlowState>(emptyFlow);
 
   useEffect(() => {
+    // Событие storage не приходит в то же окно, селектор шлёт своё.
+    const sync = () => {
+      setTenantId(readStoredTenant(storage));
+    };
+    window.addEventListener(tenantChangeEventName, sync);
+    return () => {
+      window.removeEventListener(tenantChangeEventName, sync);
+    };
+  }, [storage]);
+
+  useEffect(() => {
     const controller = new AbortController();
-    getGraph(readStoredTenant(), (url, init) => fetch(url, { ...init, signal: controller.signal }))
+    getGraph(tenantId, (url, init) => request(url, { ...init, signal: controller.signal }))
       .then(async (graph) => {
         if (controller.signal.aborted) {
           return;
@@ -99,7 +121,7 @@ export function GraphScreen() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [request, tenantId]);
 
   return (
     <main>

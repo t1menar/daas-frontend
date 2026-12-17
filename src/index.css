@@ -4,12 +4,49 @@ body {
   color: #1b1b1b;
 }
 
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #d0d0d0;
+}
+
 nav {
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #d0d0d0;
+}
+
+.tenant-selector label,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.tenant-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 28rem;
+}
+
+.field-error,
+.form-error {
+  margin: 0;
+  color: #8a1f1f;
+}
+
+.hint,
+.form-success {
+  margin: 0;
+}
+
+.form-success {
+  color: #146c43;
 }
 
 nav a {

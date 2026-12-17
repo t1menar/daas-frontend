@@ -14,6 +14,20 @@ function watchPage(page: Page) {
   return { pageErrors, consoleErrors };
 }
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/tenants**', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    });
+  });
+});
+
 test('маршрут / отдаёт 200, пустой граф не бросает исключение', async ({ page }) => {
   const errors = watchPage(page);
   await page.route('**/api/v1/graph**', async (route) => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readTenantId, tenantStorageKey, writeTenantId } from './tenant.ts';
+import {
+  notifyTenantChange,
+  readTenantId,
+  tenantStorageKey,
+  validateTenantName,
+  writeTenantId,
+} from './tenant.ts';
 
 const tenantId = '00000000-0000-4000-8000-000000000010';
 
@@ -45,5 +51,28 @@ describe('идентификатор тенанта', () => {
   it('отклоняет значение не UUID', () => {
     const storage = memoryStorage();
     expect(() => writeTenantId(storage, 'shop')).toThrow(/UUID/);
+  });
+});
+
+describe('validateTenantName', () => {
+  it('просит имя, если строка пустая или из пробелов', () => {
+    expect(validateTenantName('')).toBe('Укажите имя');
+    expect(validateTenantName('   ')).toBe('Укажите имя');
+  });
+
+  it('принимает имя от 1 до 120 символов и обрезает края', () => {
+    expect(validateTenantName(' shop ')).toEqual({ name: 'shop' });
+    expect(validateTenantName('я'.repeat(120))).toEqual({ name: 'я'.repeat(120) });
+  });
+
+  it('отклоняет имя длиннее 120 символов', () => {
+    expect(validateTenantName('я'.repeat(121))).toBe('Имя не длиннее 120 символов');
+  });
+});
+
+describe('notifyTenantChange', () => {
+  it('ничего не делает вне браузера', () => {
+    expect(typeof window).toBe('undefined');
+    expect(() => notifyTenantChange()).not.toThrow();
   });
 });
