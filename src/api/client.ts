@@ -1,4 +1,5 @@
-import type { ApiErrorBody, Organization, Tenant } from './types.ts';
+import { isApiErrorBody, isGraph, isTenantList } from './types.ts';
+import type { Graph, Organization, Tenant, TenantList } from './types.ts';
 
 // Строки путей в обратных кавычках сверяет scripts/check-contracts.sh с OpenAPI.
 export const apiPaths = {
@@ -55,23 +56,15 @@ export function buildApiUrl(
   return `${apiBaseUrl(configuredBase)}${filled.slice(apiPrefix.length)}`;
 }
 
-function isErrorBody(body: unknown): body is ApiErrorBody {
-  if (typeof body !== 'object' || body === null || !('error' in body)) {
-    return false;
+function withQuery(url: string, query: Record<string, string | null>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== null && value !== '') {
+      params.set(key, value);
+    }
   }
-  const error = body.error;
-  if (typeof error !== 'object' || error === null) {
-    return false;
-  }
-  if (!('code' in error) || !('message' in error) || !('details' in error)) {
-    return false;
-  }
-  return (
-    typeof error.code === 'string' &&
-    typeof error.message === 'string' &&
-    typeof error.details === 'object' &&
-    error.details !== null
-  );
+  const text = params.toString();
+  return text === '' ? url : `${url}?${text}`;
 }
 
 async function readApiError(response: Response): Promise<ApiError> {
@@ -81,10 +74,28 @@ async function readApiError(response: Response): Promise<ApiError> {
   } catch {
     return new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
   }
-  if (!isErrorBody(body)) {
+  if (!isApiErrorBody(body)) {
     return new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
   }
   return new ApiError(response.status, body.error.code, body.error.message);
+}
+
+async function readJsonBody(
+  url: string,
+  request: RequestFn,
+): Promise<{ status: number; body: unknown }> {
+  const response = await request(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  try {
+    return { status: response.status, body: await response.json() };
+  } catch {
+    throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
+  }
 }
 
 export async function getJson<T>(
@@ -93,14 +104,8 @@ export async function getJson<T>(
   configuredBase?: string,
   params?: Record<string, string>,
 ): Promise<T> {
-  const response = await request(buildApiUrl(path, configuredBase, params), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) {
-    throw await readApiError(response);
-  }
-  return (await response.json()) as T;
+  const { body } = await readJsonBody(buildApiUrl(path, configuredBase, params), request);
+  return body as T;
 }
 
 export function getOrg(request?: RequestFn, configuredBase?: string): Promise<Organization> {
@@ -113,4 +118,29 @@ export function getTenant(
   configuredBase?: string,
 ): Promise<Tenant> {
   return getJson<Tenant>(apiPaths.tenant, request, configuredBase, { tenantId });
+}
+
+export function listTenants(request?: RequestFn, configuredBase?: string): Promise<TenantList> {
+  return readJsonBody(buildApiUrl(apiPaths.tenants, configuredBase), request ?? fetch).then(
+    ({ status, body }) => {
+      if (!isTenantList(body)) {
+        throw new ApiError(status, 'INTERNAL', 'Внутренняя ошибка');
+      }
+      return body;
+    },
+  );
+}
+
+export function getGraph(
+  tenantId: string | null,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<Graph> {
+  const url = withQuery(buildApiUrl(apiPaths.graph, configuredBase), { tenant_id: tenantId });
+  return readJsonBody(url, request).then(({ status, body }) => {
+    if (!isGraph(body)) {
+      throw new ApiError(status, 'INTERNAL', 'Внутренняя ошибка');
+    }
+    return body;
+  });
 }

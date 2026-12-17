@@ -12,6 +12,9 @@ dist
 dist-ssr
 coverage
 *.local
+playwright-report
+test-results
+blob-report
 
 # Клон спеки для scripts/check-contracts.sh. В git не входит.
 spec

@@ -1,0 +1,144 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { isApiErrorBody, isGraph, isOrganization, isTenant } from './types.ts';
+
+function loadSpec(): unknown {
+  const path =
+    process.env.DAAS_OPENAPI ??
+    resolve(process.cwd(), 'spec/docs/contracts/openapi/daas-core.yaml');
+  return parse(readFileSync(path, 'utf8'));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function dig(root: unknown, path: string[]): unknown {
+  let current = root;
+  for (const key of path) {
+    if (!isRecord(current) || !(key in current)) {
+      throw new Error(`В спеке нет пути ${path.join('.')}`);
+    }
+    current = current[key];
+  }
+  return current;
+}
+
+const nodeId = '00000000-0000-4000-8000-0000000000a1';
+const otherId = '00000000-0000-4000-8000-0000000000a2';
+
+describe('примеры OpenAPI', () => {
+  it('пример организации проходит тип Organization', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/org',
+      'get',
+      'responses',
+      '200',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isOrganization(example)).toBe(true);
+  });
+
+  it('пример тенанта из списка проходит тип Tenant', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/tenants',
+      'get',
+      'responses',
+      '200',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isRecord(example)).toBe(true);
+    if (!isRecord(example) || !Array.isArray(example.items)) {
+      throw new Error('Пример списка тенантов без items');
+    }
+    expect(isTenant(example.items[0])).toBe(true);
+  });
+
+  it('пример ошибки проходит тип Error', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/events',
+      'get',
+      'responses',
+      '409',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isApiErrorBody(example)).toBe(true);
+  });
+
+  it('пустой граф закрывает обязательные поля схемы Graph', () => {
+    const required = dig(loadSpec(), ['components', 'schemas', 'Graph', 'required']);
+    expect(required).toEqual(['nodes', 'edges']);
+    expect(isGraph({ nodes: [], edges: [] })).toBe(true);
+  });
+
+  it('минимальный узел и ребро проходят схему Graph', () => {
+    const nodeRequired = dig(loadSpec(), ['components', 'schemas', 'GraphNode', 'required']);
+    const edgeRequired = dig(loadSpec(), ['components', 'schemas', 'GraphEdge', 'required']);
+    expect(nodeRequired).toEqual([
+      'id',
+      'kind',
+      'label',
+      'foreign',
+      'stale',
+      'ambiguous',
+      'candidates',
+    ]);
+    expect(edgeRequired).toEqual(['id', 'source', 'target', 'ui_state', 'bidirectional', 'badge']);
+    expect(
+      isGraph({
+        nodes: [
+          {
+            id: nodeId,
+            kind: 'service',
+            label: 'checkout',
+            foreign: false,
+            stale: false,
+            ambiguous: false,
+            candidates: [],
+          },
+        ],
+        edges: [
+          {
+            id: 'e1',
+            source: nodeId,
+            target: otherId,
+            ui_state: 'confirmed',
+            bidirectional: false,
+            badge: { http: 0, grpc: 0, broker: 0, db: 0 },
+          },
+        ],
+      }),
+    ).toBe(true);
+  });
+
+  it('отклоняет граф без рёбер и узел с чужим kind', () => {
+    expect(isGraph({ nodes: [] })).toBe(false);
+    expect(
+      isGraph({
+        nodes: [
+          {
+            id: nodeId,
+            kind: 'queue',
+            label: 'checkout',
+            foreign: false,
+            stale: false,
+            ambiguous: false,
+            candidates: [],
+          },
+        ],
+        edges: [],
+      }),
+    ).toBe(false);
+  });
+});
