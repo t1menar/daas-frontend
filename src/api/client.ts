@@ -1,11 +1,20 @@
-import { isApiErrorBody, isGraph, isTenant, isTenantList } from './types.ts';
-import type { Graph, Organization, Tenant, TenantCreate, TenantList } from './types.ts';
+import { isApiErrorBody, isGraph, isServiceAccepted, isTenant, isTenantList } from './types.ts';
+import type {
+  Graph,
+  Organization,
+  ServiceAccepted,
+  ServiceCreate,
+  Tenant,
+  TenantCreate,
+  TenantList,
+} from './types.ts';
 
 // Строки путей в обратных кавычках сверяет scripts/check-contracts.sh с OpenAPI.
 export const apiPaths = {
   org: `/api/v1/org`,
   tenants: `/api/v1/tenants`,
   tenant: `/api/v1/tenants/{tenantId}`,
+  tenantServices: `/api/v1/tenants/{tenantId}/services`,
   graph: `/api/v1/graph`,
   search: `/api/v1/search`,
 } as const;
@@ -15,12 +24,19 @@ const apiPrefix = '/api/v1';
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -77,7 +93,7 @@ async function readApiError(response: Response): Promise<ApiError> {
   if (!isApiErrorBody(body)) {
     return new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
   }
-  return new ApiError(response.status, body.error.code, body.error.message);
+  return new ApiError(response.status, body.error.code, body.error.message, body.error.details);
 }
 
 async function readJsonBody(
@@ -143,6 +159,38 @@ export async function createTenant(
     throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
   }
   if (!isTenant(parsed)) {
+    throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
+  }
+  return parsed;
+}
+
+export async function createService(
+  tenantId: string,
+  body: ServiceCreate,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<ServiceAccepted> {
+  const response = await request(
+    buildApiUrl(apiPaths.tenantServices, configuredBase, { tenantId }),
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok) {
+    throw await readApiError(response);
+  }
+  let parsed: unknown;
+  try {
+    parsed = await response.json();
+  } catch {
+    throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
+  }
+  if (!isServiceAccepted(parsed)) {
     throw new ApiError(response.status, 'INTERNAL', 'Внутренняя ошибка');
   }
   return parsed;
