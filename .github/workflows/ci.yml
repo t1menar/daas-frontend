@@ -1,0 +1,103 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+
+  contracts:
+    name: contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Прочитать spec.lock
+        id: lock
+        run: |
+          set -euo pipefail
+          repo="$(awk -F= '$1=="repo" { print substr($0, index($0, "=")+1); exit }' spec.lock | tr -d '[:space:]')"
+          tag="$(awk -F= '$1=="tag" { print substr($0, index($0, "=")+1); exit }' spec.lock | tr -d '[:space:]')"
+          sha="$(awk -F= '$1=="sha" { print substr($0, index($0, "=")+1); exit }' spec.lock | tr -d '[:space:]')"
+          if [ "${repo}" != "https://github.com/t1menar/daas-infra.git" ]; then
+            echo "spec.lock: неожиданный repo" >&2
+            exit 1
+          fi
+          if [ -n "${tag}" ] && [ -n "${sha}" ]; then
+            echo "spec.lock содержит и tag=, и sha=. После появления тега допустим только tag=." >&2
+            exit 1
+          fi
+          if [ -z "${tag}" ] && [ -z "${sha}" ]; then
+            echo "spec.lock не содержит ни tag=, ни sha=." >&2
+            exit 1
+          fi
+          if [ -n "${tag}" ]; then
+            if ! printf '%s' "${tag}" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+              echo "spec.lock: некорректный tag" >&2
+              exit 1
+            fi
+            echo "ref=${tag}" >> "${GITHUB_OUTPUT}"
+          else
+            if ! printf '%s' "${sha}" | grep -Eq '^[0-9a-f]{40}$'; then
+              echo "spec.lock: некорректный sha" >&2
+              exit 1
+            fi
+            echo "ref=${sha}" >> "${GITHUB_OUTPUT}"
+          fi
+      - uses: actions/checkout@v7
+        with:
+          repository: t1menar/daas-infra
+          ref: ${{ steps.lock.outputs.ref }}
+          path: spec
+      - name: Сверить пути клиента с OpenAPI
+        run: bash scripts/check-contracts.sh
+
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Собрать образ linux/amd64 и linux/arm64
+        run: docker buildx build --platform linux/amd64,linux/arm64 --output type=cacheonly .
