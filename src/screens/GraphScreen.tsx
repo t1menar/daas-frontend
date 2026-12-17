@@ -1,23 +1,16 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
-import { ReactFlow } from '@xyflow/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component } from 'react';
+import { ReactFlow, type ReactFlowInstance } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { ApiError, getGraph, type RequestFn } from '../api/client.ts';
 import type { Graph } from '../api/types.ts';
 import { NodePanel } from '../components/NodePanel.tsx';
-import { toFlowEdges, type FlowEdge } from '../graph/edges.ts';
-import { layoutGraph, type PlacedNode } from '../graph/layout.ts';
+import { DaasNode } from '../graph/DaasNode.tsx';
+import { OrthogonalEdge } from '../graph/OrthogonalEdge.tsx';
+import type { FlowEdge } from '../graph/edges.ts';
+import type { CanvasNode } from '../graph/nodes.ts';
+import { useCanvasState } from '../graph/state.ts';
 import { readTenantId, tenantChangeEventName } from '../lib/tenant.ts';
-
-type FlowNode = {
-  id: string;
-  position: { x: number; y: number };
-  data: { label: string };
-};
-
-type FlowState = {
-  nodes: FlowNode[];
-  edges: FlowEdge[];
-};
 
 type BoundaryProps = { children: ReactNode };
 type BoundaryState = { failed: boolean };
@@ -37,31 +30,8 @@ class GraphBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
-const emptyFlow: FlowState = { nodes: [], edges: [] };
-
-async function placeGraph(graph: Graph): Promise<FlowState> {
-  let positions: PlacedNode[];
-  try {
-    positions = await layoutGraph(
-      graph.nodes.map((node) => ({ id: node.id, width: 180, height: 48 })),
-      graph.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target })),
-    );
-  } catch {
-    positions = [];
-  }
-  const byId = new Map(positions.map((item) => [item.id, item]));
-  return {
-    nodes: graph.nodes.map((node) => {
-      const point = byId.get(node.id);
-      return {
-        id: node.id,
-        position: { x: point?.x ?? 0, y: point?.y ?? 0 },
-        data: { label: node.label },
-      };
-    }),
-    edges: toFlowEdges(graph.edges),
-  };
-}
+const nodeTypes = { daas: DaasNode };
+const edgeTypes = { orthogonal: OrthogonalEdge };
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -78,16 +48,24 @@ function readStoredTenant(storage: StorageLike): string | null {
   }
 }
 
+function statusText(message: string, ready: boolean): string {
+  if (message !== '') {
+    return message;
+  }
+  return ready ? '' : 'Граф загружается';
+}
+
 export function GraphScreen({
   request = fetch,
   storage = window.localStorage,
 }: GraphScreenProps = {}) {
   const [tenantId, setTenantId] = useState<string | null>(() => readStoredTenant(storage));
   const [message, setMessage] = useState('Граф загружается');
-  const [flow, setFlow] = useState<FlowState>(emptyFlow);
+  const [graph, setGraph] = useState<Graph | null>(null);
+  const canvas = useCanvasState(graph);
+  const instance = useRef<ReactFlowInstance<CanvasNode, FlowEdge> | null>(null);
 
   useEffect(() => {
-    // Событие storage не приходит в то же окно, селектор шлёт своё.
     const sync = () => {
       setTenantId(readStoredTenant(storage));
     };
@@ -99,23 +77,21 @@ export function GraphScreen({
 
   useEffect(() => {
     const controller = new AbortController();
+    setMessage('Граф загружается');
+    setGraph(null);
     getGraph(tenantId, (url, init) => request(url, { ...init, signal: controller.signal }))
-      .then(async (graph) => {
+      .then((loaded) => {
         if (controller.signal.aborted) {
           return;
         }
-        const placed = await placeGraph(graph);
-        if (controller.signal.aborted) {
-          return;
-        }
-        setFlow(placed);
-        setMessage(graph.nodes.length === 0 && graph.edges.length === 0 ? 'Граф пуст' : '');
+        setGraph(loaded);
+        setMessage(loaded.nodes.length === 0 && loaded.edges.length === 0 ? 'Граф пуст' : '');
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) {
           return;
         }
-        setFlow(emptyFlow);
+        setGraph({ nodes: [], edges: [] });
         setMessage(error instanceof ApiError ? error.message : 'Граф недоступен');
       });
     return () => {
@@ -123,17 +99,40 @@ export function GraphScreen({
     };
   }, [request, tenantId]);
 
+  useEffect(() => {
+    if (!canvas.ready || canvas.nodes.length === 0) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      void instance.current?.fitView({ padding: 0.12 }).catch(() => undefined);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [canvas.elkRuns, canvas.nodes.length, canvas.ready]);
+
+  const status = statusText(message, canvas.ready);
+
   return (
     <main>
       <h1>Граф</h1>
-      {message === '' ? null : <p role="status">{message}</p>}
-      <div className="graph-canvas" data-testid="graph-canvas">
+      {status === '' ? null : <p role="status">{status}</p>}
+      <div className="graph-canvas" data-testid="graph-canvas" data-layout-runs={canvas.elkRuns}>
         <GraphBoundary>
           <ReactFlow
-            nodes={flow.nodes}
-            edges={flow.edges}
-            fitView={flow.nodes.length > 0}
+            nodes={canvas.nodes}
+            edges={canvas.edges}
+            onNodesChange={canvas.onNodesChange}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             nodesConnectable={false}
+            edgesReconnectable={false}
+            deleteKeyCode={null}
+            onInit={(flow) => {
+              instance.current = flow;
+            }}
+            minZoom={0.05}
+            maxZoom={2}
           />
         </GraphBoundary>
       </div>
