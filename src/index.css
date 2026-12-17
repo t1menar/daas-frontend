@@ -224,6 +224,36 @@ main {
   background: #f6f6f6;
 }
 
+.mermaid-pending {
+  margin: 0.75rem 0;
+}
+
+.mermaid-error {
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #e3b4b4;
+  background: #fff5f5;
+}
+
+.mermaid-error p {
+  margin: 0 0 0.5rem;
+  color: #8a1f1f;
+}
+
+.mermaid-error pre {
+  margin: 0;
+}
+
+.mermaid-diagram {
+  overflow: auto;
+  margin: 0.75rem 0;
+}
+
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+
 .callout {
   margin: 0.75rem 0;
   padding: 0.5rem 0.75rem;

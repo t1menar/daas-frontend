@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { Component, useEffect, useId, useState, type ReactNode } from 'react';
 import {
   markdownOutline,
   parseInlines,
   parseMarkdown,
   type MarkdownInline,
 } from './markdown-parse.ts';
+import { renderMermaidDiagram } from './mermaid.ts';
 
 export { markdownOutline };
 
@@ -49,6 +50,109 @@ function renderInlines(
   });
 }
 
+function isMermaid(language: string | null): boolean {
+  return language?.toLowerCase() === 'mermaid';
+}
+
+let diagramSequence = 0;
+
+function nextDiagramId(reactId: string): string {
+  diagramSequence += 1;
+  const safe = reactId.replace(/[^A-Za-z0-9_-]/g, '') || 'diagram';
+  return `daas-mermaid-${safe}-${diagramSequence}`;
+}
+
+function DiagramError({ source, message }: { source: string; message: string }) {
+  return (
+    <div className="mermaid-error" role="alert">
+      <p>{message}</p>
+      <pre>
+        <code>{source}</code>
+      </pre>
+    </div>
+  );
+}
+
+class MermaidGuard extends Component<{ source: string; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <DiagramError source={this.props.source.trim()} message="Диаграмма не отобразилась" />;
+    }
+    return this.props.children;
+  }
+}
+
+type DiagramState =
+  | { status: 'loading' }
+  | { status: 'ready'; svg: string }
+  | { status: 'error'; source: string; message: string };
+
+function MermaidBlock({ source }: { source: string }) {
+  const reactId = useId();
+  const [state, setState] = useState<DiagramState>({ status: 'loading' });
+
+  useEffect(() => {
+    let alive = true;
+    const id = nextDiagramId(reactId);
+    void renderMermaidDiagram(id, source)
+      .then((result) => {
+        if (!alive) {
+          return;
+        }
+        if (result.ok) {
+          setState({ status: 'ready', svg: result.svg });
+          return;
+        }
+        setState({ status: 'error', source: result.source, message: result.message });
+      })
+      .catch(() => {
+        if (!alive) {
+          return;
+        }
+        setState({
+          status: 'error',
+          source: source.trim(),
+          message: 'Диаграмма не отобразилась',
+        });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reactId, source]);
+
+  if (state.status === 'loading') {
+    return <p className="mermaid-pending">Диаграмма строится</p>;
+  }
+  if (state.status === 'error') {
+    return <DiagramError source={state.source} message={state.message} />;
+  }
+  if (state.svg === '') {
+    return null;
+  }
+  return (
+    <figure className="mermaid-diagram" aria-label="Диаграмма">
+      <div dangerouslySetInnerHTML={{ __html: state.svg }} />
+    </figure>
+  );
+}
+
+function MermaidView({ source }: { source: string }) {
+  if (source.trim() === '') {
+    return null;
+  }
+  return (
+    <MermaidGuard source={source}>
+      <MermaidBlock source={source} />
+    </MermaidGuard>
+  );
+}
+
 function linesOf(text: string, keyPrefix: string, onSectionLink?: (slug: string) => void) {
   return text
     .split('\n')
@@ -82,6 +186,9 @@ export function MarkdownView({ source, onSectionLink }: MarkdownViewProps) {
           );
         }
         if (block.type === 'code') {
+          if (isMermaid(block.language)) {
+            return <MermaidView key={key} source={block.text} />;
+          }
           return (
             <pre key={key}>
               <code className={block.language === null ? undefined : `language-${block.language}`}>
