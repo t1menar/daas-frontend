@@ -13,19 +13,28 @@ export function useCanvasState(graph: Graph | null) {
 
   useEffect(() => {
     if (graph === null) {
-      setNodes([]);
-      setEdges([]);
+      setNodes((current) => (current.length === 0 ? current : []));
+      setEdges((current) => (current.length === 0 ? current : []));
       setReady(false);
       return;
     }
     let cancelled = false;
-    setReady(false);
+    // Пустой JSON не сбрасывает ready заранее: новый объект на каждом рендере
+    // иначе снова входит в эффект и зацикливает обновление.
+    const empty = graph.nodes.length === 0 && graph.edges.length === 0;
+    if (!empty) {
+      setReady(false);
+    }
     void buildCanvas(graph).then((model) => {
       if (cancelled) {
         return;
       }
-      setNodes(model.nodes);
-      setEdges(model.edges);
+      setNodes((current) =>
+        current.length === 0 && model.nodes.length === 0 ? current : model.nodes,
+      );
+      setEdges((current) =>
+        current.length === 0 && model.edges.length === 0 ? current : model.edges,
+      );
       if (model.elkInvoked) {
         setElkRuns((count) => count + 1);
       }

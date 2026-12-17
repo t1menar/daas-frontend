@@ -67,7 +67,7 @@ npm run test:e2e
 npm run build
 ```
 
-`npm run lint` запускает ESLint (`typescript-eslint` recommended и `eslint-config-prettier`) и Prettier (одинарные кавычки, ширина 100). `npm run typecheck` это `tsc --noEmit` со `strict: true`. `npm test` запускает Vitest и проверяет порог покрытия. Для сверки примеров OpenAPI каталог `spec/` должен существовать (команда клонирования ниже). `npm run test:e2e` собирает приложение и открывает маршрут `/` в Playwright.
+`npm run lint` запускает ESLint (`typescript-eslint` recommended и `eslint-config-prettier`) и Prettier (одинарные кавычки, ширина 100). `npm run typecheck` это `tsc --noEmit` со `strict: true`. `npm test` сначала запускает Vitest с порогом покрытия, затем отдельно `src/graph/graph-500.timing.test.ts`: один воркер, без coverage, раскладка 500 узлов и 700 рёбер строго быстрее 3000 мс. Для сверки примеров OpenAPI каталог `spec/` должен существовать (команда клонирования ниже). `npm run test:e2e` собирает приложение и открывает маршрут `/` в Playwright.
 
 ## Сверка контрактов
 

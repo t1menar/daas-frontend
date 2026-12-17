@@ -117,12 +117,27 @@ describe('useCanvasState', () => {
 
   it('пустой граф не увеличивает счётчик ELK', async () => {
     spyLayout();
-    const { result } = renderHook(() => useCanvasState({ nodes: [], edges: [] }));
-    await waitFor(() => {
-      expect(result.current.ready).toBe(true);
-    });
-    expect(result.current.elkRuns).toBe(0);
-    expect(calls).toBe(0);
-    expect(result.current.nodes).toEqual([]);
+    const errors: string[] = [];
+    const consoleError = console.error;
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map((item) => String(item)).join(' '));
+      consoleError(...args);
+    };
+    try {
+      const { result } = renderHook(() => useCanvasState({ nodes: [], edges: [] }));
+      await waitFor(() => {
+        expect(result.current.ready).toBe(true);
+      });
+      expect(result.current.elkRuns).toBe(0);
+      expect(calls).toBe(0);
+      expect(result.current.nodes).toEqual([]);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 30);
+      });
+      expect(result.current.elkRuns).toBe(0);
+      expect(errors.some((line) => line.includes('Maximum update depth'))).toBe(false);
+    } finally {
+      console.error = consoleError;
+    }
   });
 });

@@ -56,6 +56,16 @@ const rootLayoutOptions = {
   'elk.padding': '[top=12,left=12,bottom=12,right=12]',
 };
 
+// Один движок и только layered: конструктор ELK по умолчанию регистрирует все алгоритмы.
+let layeredEngine: InstanceType<typeof ELK> | undefined;
+
+function elkEngine(): InstanceType<typeof ELK> {
+  if (layeredEngine === undefined) {
+    layeredEngine = new ELK({ algorithms: ['layered'] });
+  }
+  return layeredEngine;
+}
+
 const emptyLayout: LayoutResult = { nodes: [], edges: [], elkInvoked: false };
 
 export function orthogonalRoute(source: Box, target: Box): RoutePoint[] {
@@ -213,7 +223,7 @@ export async function layoutGraph(nodes: LayoutNode[], edges: LayoutEdge[]): Pro
     edges: elkEdges,
   };
 
-  const laid = await new ELK().layout(root);
+  const laid = await elkEngine().layout(root);
   const placed: PlacedNode[] = [];
   placeTree(laid, undefined, placed);
   const placedIds = new Set(placed.map((node) => node.id));
