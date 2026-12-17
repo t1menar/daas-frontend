@@ -10,6 +10,7 @@ import { OrthogonalEdge } from '../graph/OrthogonalEdge.tsx';
 import type { FlowEdge } from '../graph/edges.ts';
 import type { CanvasNode } from '../graph/nodes.ts';
 import { useCanvasState } from '../graph/state.ts';
+import { openEventStream, type EventSourceLike } from '../lib/events.ts';
 import { readTenantId, tenantChangeEventName } from '../lib/tenant.ts';
 
 type BoundaryProps = { children: ReactNode };
@@ -38,6 +39,8 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type GraphScreenProps = {
   request?: RequestFn;
   storage?: StorageLike;
+  session?: StorageLike;
+  eventSource?: (url: string) => EventSourceLike;
 };
 
 function readStoredTenant(storage: StorageLike): string | null {
@@ -58,10 +61,15 @@ function statusText(message: string, ready: boolean): string {
 export function GraphScreen({
   request = fetch,
   storage = window.localStorage,
+  session = window.sessionStorage,
+  eventSource,
 }: GraphScreenProps = {}) {
   const [tenantId, setTenantId] = useState<string | null>(() => readStoredTenant(storage));
   const [message, setMessage] = useState('Граф загружается');
   const [graph, setGraph] = useState<Graph | null>(null);
+  const [graphNonce, setGraphNonce] = useState(0);
+  const [serviceId, setServiceId] = useState<string | null>(null);
+  const [serviceLabel, setServiceLabel] = useState<string | null>(null);
   const canvas = useCanvasState(graph);
   const instance = useRef<ReactFlowInstance<CanvasNode, FlowEdge> | null>(null);
 
@@ -97,7 +105,36 @@ export function GraphScreen({
     return () => {
       controller.abort();
     };
-  }, [request, tenantId]);
+  }, [graphNonce, request, tenantId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let closeStream: (() => void) | null = null;
+    let alive = true;
+    openEventStream({
+      tenantId,
+      session,
+      request,
+      signal: controller.signal,
+      openEventSource: eventSource,
+    })
+      .then((stream) => {
+        if (!alive) {
+          stream.close();
+          return;
+        }
+        closeStream = stream.close;
+        if (stream.expired) {
+          setGraphNonce((value) => value + 1);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+      controller.abort();
+      closeStream?.();
+    };
+  }, [eventSource, request, session, tenantId]);
 
   useEffect(() => {
     if (!canvas.ready || canvas.nodes.length === 0) {
@@ -117,26 +154,35 @@ export function GraphScreen({
     <main>
       <h1>Граф</h1>
       {status === '' ? null : <p role="status">{status}</p>}
-      <div className="graph-canvas" data-testid="graph-canvas" data-layout-runs={canvas.elkRuns}>
-        <GraphBoundary>
-          <ReactFlow
-            nodes={canvas.nodes}
-            edges={canvas.edges}
-            onNodesChange={canvas.onNodesChange}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            nodesConnectable={false}
-            edgesReconnectable={false}
-            deleteKeyCode={null}
-            onInit={(flow) => {
-              instance.current = flow;
-            }}
-            minZoom={0.05}
-            maxZoom={2}
-          />
-        </GraphBoundary>
+      <div className="graph-layout">
+        <div className="graph-canvas" data-testid="graph-canvas" data-layout-runs={canvas.elkRuns}>
+          <GraphBoundary>
+            <ReactFlow
+              nodes={canvas.nodes}
+              edges={canvas.edges}
+              onNodesChange={canvas.onNodesChange}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              nodesConnectable={false}
+              edgesReconnectable={false}
+              deleteKeyCode={null}
+              onInit={(flow) => {
+                instance.current = flow;
+              }}
+              onNodeClick={(_event, node) => {
+                if (node.data.kind !== 'service' || node.data.serviceId === null) {
+                  return;
+                }
+                setServiceId(node.data.serviceId);
+                setServiceLabel(node.data.label);
+              }}
+              minZoom={0.05}
+              maxZoom={2}
+            />
+          </GraphBoundary>
+        </div>
+        <NodePanel serviceId={serviceId} label={serviceLabel} request={request} />
       </div>
-      <NodePanel label={null} />
     </main>
   );
 }

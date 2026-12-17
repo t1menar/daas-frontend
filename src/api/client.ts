@@ -1,7 +1,25 @@
-import { isApiErrorBody, isGraph, isServiceAccepted, isTenant, isTenantList } from './types.ts';
+import {
+  isApiErrorBody,
+  isApiOperationList,
+  isGraph,
+  isIntegrationList,
+  isPassport,
+  isSection,
+  isSectionList,
+  isSectionVersionList,
+  isServiceAccepted,
+  isTenant,
+  isTenantList,
+} from './types.ts';
 import type {
+  ApiOperationList,
   Graph,
+  IntegrationList,
   Organization,
+  Passport,
+  Section,
+  SectionList,
+  SectionVersionList,
   ServiceAccepted,
   ServiceCreate,
   Tenant,
@@ -17,6 +35,13 @@ export const apiPaths = {
   tenantServices: `/api/v1/tenants/{tenantId}/services`,
   graph: `/api/v1/graph`,
   search: `/api/v1/search`,
+  passport: `/api/v1/services/{serviceId}/passport`,
+  sections: `/api/v1/services/{serviceId}/sections`,
+  section: `/api/v1/services/{serviceId}/sections/{slug}`,
+  sectionVersions: `/api/v1/services/{serviceId}/sections/{slug}/versions`,
+  apiOperations: `/api/v1/services/{serviceId}/api-operations`,
+  serviceIntegrations: `/api/v1/services/{serviceId}/integrations`,
+  events: `/api/v1/events`,
 } as const;
 
 const apiPrefix = '/api/v1';
@@ -204,6 +229,96 @@ export function listTenants(request?: RequestFn, configuredBase?: string): Promi
       }
       return body;
     },
+  );
+}
+
+async function readChecked<T>(
+  url: string,
+  request: RequestFn,
+  guard: (value: unknown) => value is T,
+): Promise<T> {
+  const { status, body } = await readJsonBody(url, request);
+  if (!guard(body)) {
+    throw new ApiError(status, 'INTERNAL', 'Внутренняя ошибка');
+  }
+  return body;
+}
+
+export function eventsUrl(tenantId: string | null, configuredBase?: string): string {
+  return withQuery(buildApiUrl(apiPaths.events, configuredBase), { tenant_id: tenantId });
+}
+
+export function getPassport(
+  serviceId: string,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<Passport> {
+  return readChecked(
+    buildApiUrl(apiPaths.passport, configuredBase, { serviceId }),
+    request,
+    isPassport,
+  );
+}
+
+export function listSections(
+  serviceId: string,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<SectionList> {
+  return readChecked(
+    buildApiUrl(apiPaths.sections, configuredBase, { serviceId }),
+    request,
+    isSectionList,
+  );
+}
+
+export function getSection(
+  serviceId: string,
+  slug: string,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<Section> {
+  return readChecked(
+    buildApiUrl(apiPaths.section, configuredBase, { serviceId, slug }),
+    request,
+    isSection,
+  );
+}
+
+export function listSectionVersions(
+  serviceId: string,
+  slug: string,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<SectionVersionList> {
+  return readChecked(
+    buildApiUrl(apiPaths.sectionVersions, configuredBase, { serviceId, slug }),
+    request,
+    isSectionVersionList,
+  );
+}
+
+export function listApiOperations(
+  serviceId: string,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<ApiOperationList> {
+  return readChecked(
+    buildApiUrl(apiPaths.apiOperations, configuredBase, { serviceId }),
+    request,
+    isApiOperationList,
+  );
+}
+
+export function listServiceIntegrations(
+  serviceId: string,
+  request: RequestFn = fetch,
+  configuredBase?: string,
+): Promise<IntegrationList> {
+  return readChecked(
+    buildApiUrl(apiPaths.serviceIntegrations, configuredBase, { serviceId }),
+    request,
+    isIntegrationList,
   );
 }
 

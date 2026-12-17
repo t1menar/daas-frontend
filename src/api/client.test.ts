@@ -37,6 +37,13 @@ describe('пути клиента', () => {
     expect(apiPaths.tenantServices).toBe('/api/v1/tenants/{tenantId}/services');
     expect(apiPaths.graph).toBe('/api/v1/graph');
     expect(apiPaths.search).toBe('/api/v1/search');
+    expect(apiPaths.passport).toBe('/api/v1/services/{serviceId}/passport');
+    expect(apiPaths.sections).toBe('/api/v1/services/{serviceId}/sections');
+    expect(apiPaths.section).toBe('/api/v1/services/{serviceId}/sections/{slug}');
+    expect(apiPaths.sectionVersions).toBe('/api/v1/services/{serviceId}/sections/{slug}/versions');
+    expect(apiPaths.apiOperations).toBe('/api/v1/services/{serviceId}/api-operations');
+    expect(apiPaths.serviceIntegrations).toBe('/api/v1/services/{serviceId}/integrations');
+    expect(apiPaths.events).toBe('/api/v1/events');
   });
 });
 

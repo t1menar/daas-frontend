@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { isApiErrorBody, isGraph, isOrganization, isServiceAccepted, isTenant } from './types.ts';
+import {
+  isApiErrorBody,
+  isGraph,
+  isOrganization,
+  isPassport,
+  isSection,
+  isSectionVersion,
+  isServiceAccepted,
+  isTenant,
+} from './types.ts';
 
 function loadSpec(): unknown {
   const path =
@@ -181,6 +190,61 @@ describe('примеры OpenAPI', () => {
             badge: { http: 0, grpc: 0, broker: 0, db: 0 },
           },
         ],
+      }),
+    ).toBe(true);
+  });
+
+  it('пример паспорта проходит тип Passport', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/services/{serviceId}/passport',
+      'get',
+      'responses',
+      '200',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isPassport(example)).toBe(true);
+  });
+
+  it('раздел и версия закрывают обязательные поля схем', () => {
+    expect(dig(loadSpec(), ['components', 'schemas', 'Section', 'required'])).toEqual([
+      'slug',
+      'title',
+      'position',
+      'body_md',
+      'body_hash',
+      'source_refs',
+    ]);
+    expect(dig(loadSpec(), ['components', 'schemas', 'SectionVersion', 'required'])).toEqual([
+      'id',
+      'slug',
+      'title',
+      'body_md',
+      'commit_sha',
+      'source',
+      'created_at',
+    ]);
+    expect(
+      isSection({
+        slug: 'overview',
+        title: 'Обзор',
+        position: 0,
+        body_md: 'Текст',
+        body_hash: 'abc',
+        source_refs: [{ path: 'README.md', start_line: 1, end_line: 2 }],
+      }),
+    ).toBe(true);
+    expect(
+      isSectionVersion({
+        id: nodeId,
+        slug: 'overview',
+        title: 'Обзор',
+        body_md: 'Текст',
+        commit_sha: null,
+        source: 'init',
+        created_at: '2026-12-17T00:00:00Z',
       }),
     ).toBe(true);
   });
