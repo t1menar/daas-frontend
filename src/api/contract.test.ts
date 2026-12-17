@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { isApiErrorBody, isGraph, isOrganization, isTenant } from './types.ts';
+import { isApiErrorBody, isGraph, isOrganization, isServiceAccepted, isTenant } from './types.ts';
 
 function loadSpec(): unknown {
   const path =
@@ -88,6 +88,41 @@ describe('примеры OpenAPI', () => {
       throw new Error('Пример списка тенантов без items');
     }
     expect(isTenant(example.items[0])).toBe(true);
+  });
+
+  it('пример создания сервиса содержит ветку, ссылки и группы логов', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/tenants/{tenantId}/services',
+      'post',
+      'requestBody',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isRecord(example)).toBe(true);
+    if (!isRecord(example)) {
+      return;
+    }
+    expect(example.target_branch).toBe('');
+    expect(example.links).toEqual([]);
+    expect(example.log_groups).toEqual([]);
+    const required = dig(loadSpec(), ['components', 'schemas', 'ServiceCreate', 'required']);
+    expect(required).toEqual(['name', 'repo_url']);
+  });
+
+  it('пример 202 ServiceAccepted проходит тип', () => {
+    const example = dig(loadSpec(), [
+      'paths',
+      '/api/v1/tenants/{tenantId}/services',
+      'post',
+      'responses',
+      '202',
+      'content',
+      'application/json',
+      'example',
+    ]);
+    expect(isServiceAccepted(example)).toBe(true);
   });
 
   it('пример ошибки проходит тип Error', () => {

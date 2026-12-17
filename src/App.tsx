@@ -51,7 +51,10 @@ export function App({ request, storage }: AppProps = {}) {
           path="/tenants/new"
           element={<CreateTenant request={request} onCreated={onTenantCreated} />}
         />
-        <Route path="/services/new" element={<CreateService />} />
+        <Route
+          path="/services/new"
+          element={<CreateService request={request} storage={storage} />}
+        />
         <Route path="/search" element={<SearchScreen />} />
         <Route path="/admin/jobs" element={<JobsScreen />} />
         <Route path="/admin/jobs/:id" element={<JobScreen />} />

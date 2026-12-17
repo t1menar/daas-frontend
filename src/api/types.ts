@@ -2,6 +2,16 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 const nodeKinds = new Set(['service', 'database', 'broker', 'stub']);
 const edgeStates = new Set(['confirmed', 'assumed']);
+const jobStatuses = new Set([
+  'batching',
+  'queued',
+  'running',
+  'waiting_llm',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+const branchSources = new Set(['explicit', 'default']);
 
 export type Organization = {
   id: string;
@@ -22,6 +32,53 @@ export type TenantCreate = {
 
 export type TenantList = {
   items: Tenant[];
+};
+
+export type LinkKind = 'swagger' | 'grafana' | 'kibana' | 'readme' | 'repo' | 'other';
+
+export type LogSystem = 'logback' | 'loki' | 'elk' | 'manual';
+
+export type LinkInput = {
+  title: string;
+  url: string;
+  kind: LinkKind;
+};
+
+export type LogGroupInput = {
+  system: LogSystem;
+  selector: string;
+  description?: string;
+};
+
+export type KeyEnvInput = {
+  name: string;
+  description?: string;
+};
+
+export type ServiceCreate = {
+  name: string;
+  repo_url: string;
+  repo_path: string;
+  target_branch: string;
+  team: string;
+  description: string;
+  aliases: string[];
+  links: LinkInput[];
+  log_groups: LogGroupInput[];
+  key_env: KeyEnvInput[];
+};
+
+export type JobStatus =
+  'batching' | 'queued' | 'running' | 'waiting_llm' | 'succeeded' | 'failed' | 'cancelled';
+
+export type BranchSource = 'explicit' | 'default';
+
+export type ServiceAccepted = {
+  service_id: string;
+  job_id: string;
+  target_branch?: string;
+  target_branch_source?: BranchSource;
+  status: JobStatus;
 };
 
 export type ApiErrorBody = {
@@ -122,6 +179,32 @@ export function isTenantList(value: unknown): value is TenantList {
     return false;
   }
   return value.items.every((item) => isTenant(item));
+}
+
+export function isServiceAccepted(value: unknown): value is ServiceAccepted {
+  if (
+    !isRecord(value) ||
+    !onlyKeys(value, ['service_id', 'job_id', 'target_branch', 'target_branch_source', 'status'])
+  ) {
+    return false;
+  }
+  if (!isUuid(value.service_id) || !isUuid(value.job_id)) {
+    return false;
+  }
+  if (typeof value.status !== 'string' || !jobStatuses.has(value.status)) {
+    return false;
+  }
+  if ('target_branch' in value && typeof value.target_branch !== 'string') {
+    return false;
+  }
+  if (
+    'target_branch_source' in value &&
+    (typeof value.target_branch_source !== 'string' ||
+      !branchSources.has(value.target_branch_source))
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function isApiErrorBody(value: unknown): value is ApiErrorBody {

@@ -34,6 +34,7 @@ describe('пути клиента', () => {
     expect(apiPaths.org).toBe('/api/v1/org');
     expect(apiPaths.tenants).toBe('/api/v1/tenants');
     expect(apiPaths.tenant).toBe('/api/v1/tenants/{tenantId}');
+    expect(apiPaths.tenantServices).toBe('/api/v1/tenants/{tenantId}/services');
     expect(apiPaths.graph).toBe('/api/v1/graph');
     expect(apiPaths.search).toBe('/api/v1/search');
   });
