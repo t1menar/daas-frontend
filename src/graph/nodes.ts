@@ -65,9 +65,20 @@ export function nodeCaptions(node: GraphNode): string[] {
   return lines;
 }
 
+export function canvasServiceId(node: GraphNode): string | null {
+  if (node.kind !== 'service') {
+    return null;
+  }
+  if (typeof node.service_id === 'string' && node.service_id !== '') {
+    return node.service_id;
+  }
+  return node.id;
+}
+
 export type CanvasNodeData = {
   label: string;
   kind: GraphNodeKind;
+  serviceId: string | null;
   captions: string[];
   foreign: boolean;
   tenantName: string | null;
@@ -109,6 +120,7 @@ export function toCanvasNodes(nodes: GraphNode[], placed: PlacedNode[]): CanvasN
       data: {
         label: node.label,
         kind: node.kind,
+        serviceId: canvasServiceId(node),
         captions: nodeCaptions(node),
         foreign: node.foreign,
         tenantName: tenantNameOf(node),

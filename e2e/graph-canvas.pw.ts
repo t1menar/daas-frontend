@@ -141,6 +141,13 @@ function orthogonal(path: string): boolean {
 }
 
 async function mockGraph(page: Page, graph: unknown) {
+  await page.route('**/api/v1/events**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: 'retry: 60000\n\n',
+    });
+  });
   await page.route('**/api/v1/tenants**', async (route) => {
     if (route.request().method() !== 'GET') {
       await route.fallback();

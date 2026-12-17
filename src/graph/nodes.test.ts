@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { AliasCandidate, GraphNode } from '../api/types.ts';
 import type { PlacedNode } from './layout.ts';
-import { databaseParentId, nodeCaptions, nodeClassName, toCanvasNodes } from './nodes.ts';
+import {
+  canvasServiceId,
+  databaseParentId,
+  nodeCaptions,
+  nodeClassName,
+  toCanvasNodes,
+} from './nodes.ts';
 
 const serviceId = '00000000-0000-4000-8000-0000000000a1';
 const otherId = '00000000-0000-4000-8000-0000000000a2';
@@ -121,6 +127,29 @@ describe('nodeCaptions', () => {
       nodeCaptions(node({ id: serviceId, kind: 'service', label: 'checkout', stale: true })),
     ).toEqual(['документация может быть неактуальна']);
     expect(nodeCaptions(node({ id: serviceId, kind: 'service', label: 'checkout' }))).toEqual([]);
+  });
+});
+
+describe('canvasServiceId', () => {
+  it('берёт service_id сервиса и не открывает базу', () => {
+    expect(
+      canvasServiceId(
+        node({
+          id: serviceId,
+          kind: 'service',
+          label: 'checkout',
+          service_id: otherId,
+        }),
+      ),
+    ).toBe(otherId);
+    expect(canvasServiceId(node({ id: serviceId, kind: 'service', label: 'checkout' }))).toBe(
+      serviceId,
+    );
+    expect(
+      canvasServiceId(
+        node({ id: databaseId, kind: 'database', label: 'orders', service_id: serviceId }),
+      ),
+    ).toBeNull();
   });
 });
 

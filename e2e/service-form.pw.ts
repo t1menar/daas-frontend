@@ -46,6 +46,14 @@ test('форма сервиса шлёт ветку, ссылки и групп�
       });
       return;
     }
+    if (method === 'GET' && url.pathname === '/api/v1/events') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: 'retry: 60000\n\n',
+      });
+      return;
+    }
     if (method === 'GET' && url.pathname === '/api/v1/graph') {
       await route.fulfill({
         status: 200,
