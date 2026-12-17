@@ -7,3 +7,4 @@ spec
 playwright-report
 test-results
 blob-report
+src/graph/fixtures

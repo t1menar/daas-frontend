@@ -12,7 +12,7 @@ export default defineConfig({
       include: ['src/api/**/*.ts', 'src/graph/**/*.ts', 'src/lib/**/*.ts'],
       exclude: ['**/*.test.ts'],
       thresholds: {
-        lines: 70,
+        lines: 80,
       },
     },
   },

@@ -91,3 +91,67 @@ main {
   height: 70vh;
   border: 1px solid #d0d0d0;
 }
+
+.graph-canvas .react-flow {
+  width: 100%;
+  height: 100%;
+  background: #f7f7f5;
+}
+
+.react-flow__node-daas {
+  border: 1px solid #5c6570;
+  border-radius: 6px;
+  background: #fff;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.react-flow__node-daas.node-stub,
+.react-flow__node-daas.node-ambiguous {
+  border-style: dashed;
+}
+
+.daas-node {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 6px 8px;
+}
+
+.daas-node-title {
+  font-weight: 600;
+}
+
+.tenant-badge,
+.node-caption {
+  display: block;
+  margin-top: 0.2rem;
+  color: #3d3d3d;
+  font-size: 12px;
+}
+
+.tenant-badge {
+  display: inline-block;
+  margin-top: 0.25rem;
+  padding: 0 0.35rem;
+  border: 1px solid #b9c3d1;
+  border-radius: 4px;
+  background: #f3f6fb;
+}
+
+.node-candidates {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+}
+
+.edge-badge {
+  display: flex;
+  gap: 0.35rem;
+  padding: 1px 6px;
+  border: 1px solid #c8c8c8;
+  border-radius: 4px;
+  background: #fff;
+  color: #1b1b1b;
+  font-size: 12px;
+  white-space: nowrap;
+}
